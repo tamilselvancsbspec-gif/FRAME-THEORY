@@ -9,7 +9,9 @@ gsap.registerPlugin(ScrollTrigger);
 
 interface HeroSlide {
   id: string;
-  image: string;
+  type: 'video' | 'image';
+  src: string;
+  poster?: string;
   alt: string;
   category: string;
   caption: string;
@@ -17,43 +19,58 @@ interface HeroSlide {
 
 const HERO_SLIDES: HeroSlide[] = [
   {
+    id: 'slide-video-lead',
+    type: 'video',
+    src: '/videos/frame-theory-hero.mp4',
+    poster: '/src/assets/images/hero_cinema_production_1796619080778.jpg',
+    alt: 'Frame Theory opening showreel video across Chennai events and productions',
+    category: '2026 Motion Reel',
+    caption: 'Opening Motion Reel · Event Films & Visual Production',
+  },
+  {
     id: 'slide-1',
-    image: '/src/assets/images/hero_cinema_production_1796619080778.jpg',
+    type: 'image',
+    src: '/src/assets/images/hero_cinema_production_1796619080778.jpg',
     alt: 'Frame Theory cinematographer filming a live evening event in Chennai on a gimbal cinema rig',
     category: 'Event Films & Visual Production',
     caption: 'Live Gimbal & Cinema Rig Coverage · Chennai',
   },
   {
     id: 'slide-2',
-    image: '/src/assets/images/portfolio_wedding_celebration_1796619081895.jpg',
+    type: 'image',
+    src: '/src/assets/images/portfolio_wedding_celebration_1796619081895.jpg',
     alt: 'South Indian wedding celebration lit by warm brass oil lamps in Chennai',
     category: 'Weddings & Celebrations',
     caption: 'Intimate Heritage & Celebration Storytelling',
   },
   {
     id: 'slide-3',
-    image: '/src/assets/images/portfolio_concert_stage_1796619081555.jpg',
+    type: 'image',
+    src: '/src/assets/images/portfolio_concert_stage_1796619081555.jpg',
     alt: 'Live music concert stage bathed in warm bronze volumetric light beams',
     category: 'Concerts & Aftermovies',
     caption: 'Multi-Camera Arena & Live Stage Films',
   },
   {
     id: 'slide-4',
-    image: '/src/assets/images/portfolio_fashion_runway_1796619081974.jpg',
+    type: 'image',
+    src: '/src/assets/images/portfolio_fashion_runway_1796619081974.jpg',
     alt: 'Urban fashion runway film still with crisp architectural rim lighting',
     category: 'Fashion Events',
     caption: 'Runway Motion & Editorial Lookbooks',
   },
   {
     id: 'slide-5',
-    image: '/src/assets/images/portfolio_corporate_summit_1796619082695.jpg',
+    type: 'image',
+    src: '/src/assets/images/portfolio_corporate_summit_1796619082695.jpg',
     alt: 'Corporate leadership summit keynote speaker framed in dark minimalist auditorium',
     category: 'Corporate Events',
     caption: 'Keynotes, Summits & Executive Interviews',
   },
   {
     id: 'slide-6',
-    image: '/src/assets/images/portfolio_hackathon_campus_1796619082724.jpg',
+    type: 'image',
+    src: '/src/assets/images/portfolio_hackathon_campus_1796619082724.jpg',
     alt: 'Late-night university hackathon and tech symposium documentary still',
     category: 'College Fests & Hackathons',
     caption: '24-Hour Symposiums & Campus Cultural Reels',
@@ -80,20 +97,18 @@ export function HeroSection({
   const parallaxFrameRef = useRef<HTMLDivElement>(null);
   const parallaxTextRef = useRef<HTMLDivElement>(null);
   const slideLayerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
   const prevIndexRef = useRef<number>(0);
 
-  const goToSlide = useCallback(
-    (nextIdx: number, dir: 1 | -1) => {
-      const normalized = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
-      setDirection(dir);
-      setCurrentIndex((prev) => {
-        prevIndexRef.current = prev;
-        return normalized;
-      });
-      setInteractionTick((t) => t + 1);
-    },
-    []
-  );
+  const goToSlide = useCallback((nextIdx: number, dir: 1 | -1) => {
+    const normalized = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
+    setDirection(dir);
+    setCurrentIndex((prev) => {
+      prevIndexRef.current = prev;
+      return normalized;
+    });
+    setInteractionTick((t) => t + 1);
+  }, []);
 
   const handleNext = useCallback(() => {
     goToSlide(currentIndex + 1, 1);
@@ -165,12 +180,16 @@ export function HeroSection({
     return () => ctx.revert();
   }, []);
 
-  // GSAP Slide Transition on every PREV/NEXT/Auto change
+  // GSAP Slide Transition & keep opening video playing when active
   useEffect(() => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const incomingEl = slideLayerRefs.current[currentIndex];
     const outgoingIdx = prevIndexRef.current;
     const outgoingEl = outgoingIdx !== currentIndex ? slideLayerRefs.current[outgoingIdx] : null;
+
+    if (HERO_SLIDES[currentIndex]?.type === 'video' && heroVideoRef.current) {
+      heroVideoRef.current.play().catch(() => {});
+    }
 
     if (!incomingEl) return;
 
@@ -206,7 +225,7 @@ export function HeroSection({
       {
         opacity: 0,
         xPercent: direction * 5,
-        scale: 1.09,
+        scale: HERO_SLIDES[currentIndex]?.type === 'video' ? 1.02 : 1.09,
       },
       {
         opacity: 1,
@@ -218,23 +237,28 @@ export function HeroSection({
     );
   }, [currentIndex, direction]);
 
-  // Reliable Auto-Advance Timer (resets cleanly after each manual click)
+  // Auto-advance (gives opening video slide 9s, photo slides 5s)
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const delayMs = HERO_SLIDES[currentIndex]?.type === 'video' ? 9000 : 5000;
+    const timer = window.setTimeout(() => {
       setDirection(1);
       setCurrentIndex((prev) => {
         prevIndexRef.current = prev;
         return (prev + 1) % HERO_SLIDES.length;
       });
-    }, 5000);
+    }, delayMs);
 
-    return () => window.clearInterval(timer);
-  }, [interactionTick]);
+    return () => window.clearTimeout(timer);
+  }, [currentIndex, interactionTick]);
 
   // Keyboard arrow navigation when focused inside hero
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
         return;
       }
       if (window.scrollY > window.innerHeight * 0.6) return;
@@ -253,7 +277,7 @@ export function HeroSection({
       ref={heroRef}
       className="relative flex min-h-[100svh] w-full flex-col justify-center overflow-hidden bg-[#101010] pt-24 pb-24"
     >
-      {/* Page Top Parallax Background Slider */}
+      {/* Page Top Parallax Background: Opening Video Slide + Photo Slides */}
       <div ref={parallaxBgRef} className="absolute inset-0 z-0 will-change-transform">
         {HERO_SLIDES.map((slide, idx) => (
           <div
@@ -265,12 +289,27 @@ export function HeroSection({
             style={{ opacity: idx === 0 ? 1 : 0, zIndex: idx === 0 ? 10 : 0 }}
             className="absolute inset-0 will-change-transform"
           >
-            <img
-              src={slide.image}
-              alt={slide.alt}
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover object-center"
-            />
+            {slide.type === 'video' ? (
+              <video
+                ref={heroVideoRef}
+                src={slide.src}
+                poster={slide.poster}
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="auto"
+                aria-label={slide.alt}
+                className="h-full w-full object-cover object-center"
+              />
+            ) : (
+              <img
+                src={slide.src}
+                alt={slide.alt}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover object-center"
+              />
+            )}
           </div>
         ))}
 
